@@ -58,7 +58,7 @@ if (!dir.exists(charts_dir)) {
 # 1. Ratings count bar chart
 sortedRating <- sort(table(data$rating), decreasing = TRUE)
 png(file.path(charts_dir, "ratings_count.png"), width = 1100, height = 850)
-barplot(
+rating_bar_positions <- barplot(
   sortedRating,
   main = "Movie Ratings Count",
   xlab = "",
@@ -66,12 +66,21 @@ barplot(
   col = "skyblue",
   las = 2
 )
-dev.off()
+text(
+  x = rating_bar_positions,
+  y = sortedRating,
+  labels = sortedRating,
+  pos = 3,
+  cex = 0.9,
+  offset = 0.3,
+  xpd = TRUE
+)
+invisible(dev.off())
 
 # 2. Genres count bar chart
 sortedGenre <- sort(table(data$genre), decreasing = TRUE)
 png(file.path(charts_dir, "genres_count.png"), width = 1100, height = 850)
-barplot(
+genre_bar_positions <- barplot(
   sortedGenre,
   main = "Movie Genres Count",
   xlab = "",
@@ -79,7 +88,16 @@ barplot(
   col = "skyblue",
   las = 2
 )
-dev.off()
+text(
+  x = genre_bar_positions,
+  y = sortedGenre,
+  labels = sortedGenre,
+  pos = 3,
+  cex = 0.9,
+  offset = 0.3,
+  xpd = TRUE
+)
+invisible(dev.off())
 
 # Votes per movie per year boxplot
 votes_df <- data.frame(
@@ -113,7 +131,7 @@ if (nrow(votes_df) > 0) {
   plot.new()
   text(0.5, 0.5, "No vote data available for boxplot.", cex = 1.5)
 }
-dev.off()
+invisible(dev.off())
 
 # Highest-grossing movie per year
 
@@ -203,7 +221,7 @@ if (nrow(gross_df) > 0) {
 }
 
 
-dev.off()
+invisible(dev.off())
 
 # Budget vs Gross scatter plot
 
@@ -239,7 +257,7 @@ if (nrow(budget_gross_df) >= 3) {
   plot.new()
   text(0.5, 0.5, "Not enough budget/gross data for scatter plot.", cex = 1.2)
 }
-dev.off()
+invisible(dev.off())
 
 # Spearman scatter plot: score vs votes
 score_vs_votes_df <- data.frame(
@@ -272,7 +290,7 @@ if (nrow(score_vs_votes_df) >= 3) {
   plot.new()
   text(0.5, 0.5, "Not enough score/votes data for scatter plot.", cex = 1.2)
 }
-dev.off()
+invisible(dev.off())
 
 # Spearman scatter plot: year vs gross
 year_vs_gross_df <- data.frame(
@@ -306,7 +324,7 @@ if (nrow(year_vs_gross_df) >= 3) {
   plot.new()
   text(0.5, 0.5, "Not enough year/gross data for scatter plot.", cex = 1.2)
 }
-dev.off()
+invisible(dev.off())
 
 # Correlation diagnostics to understand linear vs. monotonic relationships in the CSV
 budget_num <- budget_clean

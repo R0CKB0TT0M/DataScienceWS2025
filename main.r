@@ -144,7 +144,7 @@ gross_df <- data.frame(
 gross_df <- gross_df[!is.na(gross_df$year) & !is.na(gross_df$gross), , drop = FALSE]
 
 gross_plot_path <- file.path(charts_dir, "highest_grossing_per_year.png")
-png(gross_plot_path, width = 1100, height = 850)
+png(gross_plot_path, width = 2000, height = 1400)
 
 if (nrow(gross_df) > 0) {
   top_list <- lapply(split(gross_df, gross_df$year), function(df_year) {
@@ -171,7 +171,7 @@ if (nrow(gross_df) > 0) {
 
   old_par <- par(no.readonly = TRUE)
   layout(matrix(c(1, 2), nrow = 1), widths = c(3, 1))
-  par(mar = c(8, 5, 4, 2))
+  par(mar = c(8, 5, 4, 2), cex.axis = 1.2, cex.lab = 1.3, cex.main = 1.5)
   bar_positions <- barplot(
     gross_millions,
     names.arg = top_df$year,
@@ -181,20 +181,30 @@ if (nrow(gross_df) > 0) {
     col = "seagreen",
     las = 2
   )
+
+  axis_y <- par("usr")[3]
+  label_strings <- paste0(top_df$name, " (", sprintf("%.1f", gross_millions), "M)")
+  label_offset <- strheight("M", cex = 1.5) * 1.0
   text(
-    bar_positions,
-    gross_millions,
-    labels = paste0(top_df$name, " (", sprintf("%.1f", gross_millions), "M)"),
-    cex = 0.7,
-    pos = 3,
-    offset = 0.4,
-    srt = 45,
+    x = bar_positions,
+    y = axis_y + label_offset,
+    labels = label_strings,
+    cex = 1.5,
+    adj = c(0, 0),
+    srt = 90,
     xpd = TRUE
   )
+
+
   fit <- lm(gross_millions ~ year, data = trend_df)
   predicted <- predict(fit, newdata = trend_df)
   lines(bar_positions, predicted, col = "darkred", lwd = 2)
   slope <- coef(fit)[2]
+  intercept <- coef(fit)[1]
+  stats_lines <- c(
+    stats_lines,
+    sprintf("Gross ≈ %.2f + %.3f × Year", intercept, slope)
+  )
   legend(
     "topleft",
     legend = sprintf("Regression slope: %.3f mil/year", slope),
@@ -206,12 +216,13 @@ if (nrow(gross_df) > 0) {
 
   par(mar = c(2, 1, 4, 1))
   plot.new()
-  title("Key Gross Stats")
+  title("Key Gross Stats", cex.main = 1.4)
   text(
     x = 0,
     y = seq(0.8, 0.2, length.out = length(stats_lines)),
     labels = stats_lines,
-    adj = 0
+    adj = 0,
+    cex = 2.0
   )
   layout(1)
   par(old_par)

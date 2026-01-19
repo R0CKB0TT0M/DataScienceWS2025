@@ -9,10 +9,45 @@ data <- read.csv(csv_path, stringsAsFactors = FALSE)
 
 options(scipen = 999)
 
+clean_currency <- function(vec) {
+  values <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", vec)))
+  values[is.na(values) | values <= 0] <- NA
+  values
+}
+
+clean_numeric <- function(vec, drop_nonpositive = FALSE) {
+  values <- suppressWarnings(as.numeric(vec))
+  if (drop_nonpositive) {
+    values[is.na(values) | values <= 0] <- NA
+  }
+  values
+}
+
+format_millions <- function(x) {
+  if (length(x) == 0 || all(is.na(x))) {
+    return("NA")
+  }
+  formatted <- formatC(x, format = "f", digits = 1, big.mark = ",")
+  formatted[1]
+}
+
+report_correlation <- function(label, x, y, method = "pearson", min_pairs = 3) {
+  pairs <- sum(!is.na(x) & !is.na(y))
+  if (pairs >= min_pairs) {
+    value <- cor(x, y, use = "complete.obs", method = method)
+    message(sprintf("%s (%d pairs): %.3f", label, pairs, value))
+  } else {
+    message(sprintf("Not enough data for %s (need %d, have %d).", label, min_pairs, pairs))
+  }
+}
+
 year_num <- suppressWarnings(as.integer(data$year))
-votes_num <- suppressWarnings(as.numeric(data$votes))
+votes_num <- clean_numeric(data$votes)
 votes_for_boxplot <- votes_num
 votes_for_boxplot[is.na(votes_for_boxplot) | votes_for_boxplot <= 0] <- NA
+gross_clean <- clean_currency(data$gross)
+budget_clean <- clean_currency(data$budget)
+score_num <- clean_numeric(data$score)
 
 # Prepare output directory for PNG charts
 charts_dir <- file.path(dirname(csv_path), "charts")
@@ -81,8 +116,6 @@ if (nrow(votes_df) > 0) {
 dev.off()
 
 # Highest-grossing movie per year
-gross_clean <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", data$gross)))
-gross_clean[is.na(gross_clean) | gross_clean <= 0] <- NA
 
 gross_df <- data.frame(
   year = year_num,
@@ -104,13 +137,7 @@ if (nrow(gross_df) > 0) {
   gross_millions <- top_df$gross / 1e6
   trend_df <- data.frame(year = top_df$year, gross_millions = gross_millions)
 
-  format_millions <- function(x) {
-    if (length(x) == 0 || all(is.na(x))) {
-      return("NA")
-    }
-    formatted <- formatC(x, format = "f", digits = 1, big.mark = ",")
-    formatted[1]
-  }
+
 
   median_gross <- median(gross_millions, na.rm = TRUE)
   sd_gross <- if (length(gross_millions) > 1) sd(gross_millions, na.rm = TRUE) else NA_real_
@@ -179,8 +206,6 @@ if (nrow(gross_df) > 0) {
 dev.off()
 
 # Budget vs Gross scatter plot
-budget_clean <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", data$budget)))
-budget_clean[is.na(budget_clean) | budget_clean <= 0] <- NA
 
 budget_gross_df <- data.frame(
   budget = budget_clean,
@@ -216,38 +241,79 @@ if (nrow(budget_gross_df) >= 3) {
 }
 dev.off()
 
+# Spearman scatter plot: score vs votes
+score_vs_votes_df <- data.frame(
+  score = score_num,
+  votes = votes_num,
+  stringsAsFactors = FALSE
+)
+score_vs_votes_df <- score_vs_votes_df[!is.na(score_vs_votes_df$score) & !is.na(score_vs_votes_df$votes), , drop = FALSE]
+
+score_vs_votes_path <- file.path(charts_dir, "score_vs_votes.png")
+png(score_vs_votes_path, width = 1100, height = 850)
+if (nrow(score_vs_votes_df) >= 3) {
+  plot(
+    score_vs_votes_df$score,
+    score_vs_votes_df$votes,
+    main = "Score vs Votes (Spearman)",
+    xlab = "Score",
+    ylab = "Votes",
+    pch = 19,
+    col = rgb(0.8, 0.4, 0.2, 0.5)
+  )
+  lines(lowess(score_vs_votes_df$score, score_vs_votes_df$votes), col = "darkorange", lwd = 2)
+  spearman_sv_val <- cor(score_vs_votes_df$score, score_vs_votes_df$votes, method = "spearman", use = "complete.obs")
+  legend(
+    "topleft",
+    legend = sprintf("Spearman rho: %.3f", spearman_sv_val),
+    bty = "n"
+  )
+} else {
+  plot.new()
+  text(0.5, 0.5, "Not enough score/votes data for scatter plot.", cex = 1.2)
+}
+dev.off()
+
+# Spearman scatter plot: year vs gross
+year_vs_gross_df <- data.frame(
+  year = year_num,
+  gross = gross_clean,
+  stringsAsFactors = FALSE
+)
+year_vs_gross_df <- year_vs_gross_df[!is.na(year_vs_gross_df$year) & !is.na(year_vs_gross_df$gross), , drop = FALSE]
+
+year_vs_gross_path <- file.path(charts_dir, "year_vs_gross.png")
+png(year_vs_gross_path, width = 1100, height = 850)
+if (nrow(year_vs_gross_df) >= 3) {
+  gross_millions_year <- year_vs_gross_df$gross / 1e6
+  plot(
+    year_vs_gross_df$year,
+    gross_millions_year,
+    main = "Year vs Gross (Spearman)",
+    xlab = "Year",
+    ylab = "Gross (USD, millions)",
+    pch = 19,
+    col = rgb(0.2, 0.6, 0.8, 0.5)
+  )
+  lines(lowess(year_vs_gross_df$year, gross_millions_year), col = "darkorange", lwd = 2)
+  spearman_yg_val <- cor(year_vs_gross_df$year, year_vs_gross_df$gross, method = "spearman", use = "complete.obs")
+  legend(
+    "topleft",
+    legend = sprintf("Spearman rho: %.3f", spearman_yg_val),
+    bty = "n"
+  )
+} else {
+  plot.new()
+  text(0.5, 0.5, "Not enough year/gross data for scatter plot.", cex = 1.2)
+}
+dev.off()
+
 # Correlation diagnostics to understand linear vs. monotonic relationships in the CSV
-score_num <- suppressWarnings(as.numeric(data$score))
-budget_num <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", data$budget)))
-budget_num[is.na(budget_num) | budget_num <= 0] <- NA
-gross_num <- suppressWarnings(as.numeric(gsub("[^0-9.]", "", data$gross)))
-gross_num[is.na(gross_num) | gross_num <= 0] <- NA
+budget_num <- budget_clean
+gross_num <- gross_clean
 
-# Pearson makes sense for two continuous financial metrics
-pearson_pairs <- sum(!is.na(budget_num) & !is.na(gross_num))
-if (pearson_pairs >= 3) {
-  pearson_bg <- cor(budget_num, gross_num, use = "complete.obs", method = "pearson")
-  message(sprintf("Pearson (budget vs gross, %d pairs): %.3f", pearson_pairs, pearson_bg))
-} else {
-  message("Not enough overlapping budget/gross data for Pearson correlation.")
-}
-
-# Spearman is better when the relationship is monotonic but not strictly linear
-spearman_pairs <- sum(!is.na(score_num) & !is.na(votes_num))
-if (spearman_pairs >= 3) {
-  spearman_sv <- cor(score_num, votes_num, use = "complete.obs", method = "spearman")
-  message(sprintf("Spearman (score vs votes, %d pairs): %.3f", spearman_pairs, spearman_sv))
-} else {
-  message("Not enough overlapping score/votes data for Spearman correlation.")
-}
-
-# Year and gross can trend over time with outliers, so Spearman is appropriate again
-year_gross_pairs <- sum(!is.na(year_num) & !is.na(gross_num))
-if (year_gross_pairs >= 3) {
-  spearman_yg <- cor(year_num, gross_num, use = "complete.obs", method = "spearman")
-  message(sprintf("Spearman (year vs gross, %d pairs): %.3f", year_gross_pairs, spearman_yg))
-} else {
-  message("Not enough overlapping year/gross data for Spearman trend check.")
-}
+report_correlation("Pearson (budget vs gross)", budget_num, gross_num, method = "pearson")
+report_correlation("Spearman (score vs votes)", score_num, votes_num, method = "spearman")
+report_correlation("Spearman (year vs gross)", year_num, gross_num, method = "spearman")
 
 message(sprintf("Charts saved to %s", charts_dir))

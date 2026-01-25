@@ -234,6 +234,89 @@ if (nrow(gross_df) > 0) {
 
 invisible(dev.off())
 
+# Average gross per year chart
+avg_gross_plot_path <- file.path(charts_dir, "average_gross_per_year.png")
+png(avg_gross_plot_path, width = 2000, height = 1400)
+
+if (nrow(gross_df) > 0) {
+  avg_gross_df <- aggregate(gross ~ year, data = gross_df, FUN = function(x) mean(x, na.rm = TRUE))
+  avg_gross_df <- avg_gross_df[order(avg_gross_df$year), , drop = FALSE]
+  avg_millions <- avg_gross_df$gross / 1e6
+  trend_avg_df <- data.frame(year = avg_gross_df$year, gross_millions = avg_millions)
+
+  mean_gross <- mean(avg_millions, na.rm = TRUE)
+  median_gross_avg <- median(avg_millions, na.rm = TRUE)
+  sd_gross_avg <- if (length(avg_millions) > 1) sd(avg_millions, na.rm = TRUE) else NA_real_
+  min_gross_avg <- min(avg_millions, na.rm = TRUE)
+  max_gross_avg <- max(avg_millions, na.rm = TRUE)
+  avg_stats_lines <- c(
+    sprintf("Years covered: %d", nrow(avg_gross_df)),
+    sprintf("Mean gross: $%sM", format_millions(mean_gross)),
+    sprintf("Median gross: $%sM", format_millions(median_gross_avg)),
+    if (is.na(sd_gross_avg)) "Std dev: N/A" else sprintf("Std dev: $%sM", format_millions(sd_gross_avg)),
+    sprintf("Min gross: $%sM", format_millions(min_gross_avg)),
+    sprintf("Max gross: $%sM", format_millions(max_gross_avg))
+  )
+
+  old_par <- par(no.readonly = TRUE)
+  layout(matrix(c(1, 2), nrow = 1), widths = c(3, 1))
+  par(mar = c(8, 5, 4, 2), cex.axis = 1.2, cex.lab = 1.3, cex.main = 1.5)
+  bar_positions <- barplot(
+    avg_millions,
+    names.arg = avg_gross_df$year,
+    main = "Average Movie Gross per Year",
+    xlab = "Year",
+    ylab = "Gross (USD, millions)",
+    col = "steelblue",
+    las = 2
+  )
+  text(
+    x = bar_positions,
+    y = avg_millions,
+    labels = sprintf("%.1fM", avg_millions),
+    pos = 3,
+    cex = 1.3
+  )
+
+  if (nrow(trend_avg_df) >= 2) {
+    fit_avg <- lm(gross_millions ~ year, data = trend_avg_df)
+    predicted_avg <- predict(fit_avg, newdata = trend_avg_df)
+    lines(bar_positions, predicted_avg, col = "darkred", lwd = 2)
+    slope_avg <- coef(fit_avg)[2]
+    intercept_avg <- coef(fit_avg)[1]
+    avg_stats_lines <- c(
+      avg_stats_lines,
+      sprintf("Avg gross ≈ %.2f + %.3f × Year", intercept_avg, slope_avg)
+    )
+    legend(
+      "topleft",
+      legend = sprintf("Regression slope: %.3f mil/year", slope_avg),
+      col = "darkred",
+      lty = 1,
+      lwd = 2,
+      bty = "n"
+    )
+  }
+
+  par(mar = c(2, 1, 4, 1))
+  plot.new()
+  title("Average Gross Stats", cex.main = 1.4)
+  text(
+    x = 0,
+    y = seq(0.8, 0.2, length.out = length(avg_stats_lines)),
+    labels = avg_stats_lines,
+    adj = 0,
+    cex = 2.0
+  )
+  layout(1)
+  par(old_par)
+} else {
+  plot.new()
+  text(0.5, 0.5, "No gross data available for average chart.", cex = 1.5)
+}
+
+invisible(dev.off())
+
 # Budget vs Gross scatter plot
 
 budget_gross_df <- data.frame(
